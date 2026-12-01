@@ -57,23 +57,17 @@ export interface StepItemData {
   post?: PostData;
 }
 
-export interface StepItem {
-  status: string;
-  orderIndexes?: number[];
-  data: StepItemData;
-  check?: {
-    endpoint: string;
-    method: string;
-  };
-}
-
 export interface Step {
   id: string;
   action: string;
   description: string;
   kind: "transaction" | "signature";
-  requestId?: string;
-  items: StepItem[];
+  status: string;
+  data: StepItemData;
+  check?: {
+    endpoint: string;
+    method: string;
+  };
 }
 
 export interface FeeCurrency {
@@ -88,15 +82,23 @@ export interface FeeDetail {
   currency: FeeCurrency;
   amount: string;
   amountFormatted: string;
-  amountUsd: string;
+  amountUsd: string | null;
+}
+
+/** Costs have a negative usd; sponsored is positive. */
+export interface FeeComponent {
+  usd: string | null;
+  amount: string | null;
+  amountFormatted: string | null;
 }
 
 export interface Fees {
-  gas?: FeeDetail;
-  relayer?: FeeDetail;
-  relayerGas?: FeeDetail;
-  relayerService?: FeeDetail;
-  app?: FeeDetail;
+  execution: FeeComponent;
+  swap: FeeComponent;
+  platform: FeeComponent;
+  app: FeeComponent;
+  sponsored: FeeComponent;
+  currency: FeeCurrency;
 }
 
 export interface QuoteDetails {
@@ -113,14 +115,22 @@ export interface QuoteDetails {
   };
   rate: string;
   timeEstimate: number;
-  totalImpact?: { usd: string; percent: string };
-  swapImpact?: { usd: string; percent: string };
+  totalImpact?: { usd: string; percent: string } | null;
+  swapImpact?: { usd: string; percent: string } | null;
 }
 
 export interface RelayQuoteResponse {
+  requestId: string;
   steps: Step[];
   fees: Fees;
+  originGas?: FeeDetail;
   details: QuoteDetails;
+}
+
+/** POST /execute/permits/v2 response. steps holds any transaction the wallet must send next. */
+export interface RelayPermitResponse {
+  message: string;
+  steps?: Step[];
 }
 
 // ── Status polling ──

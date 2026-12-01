@@ -1,5 +1,6 @@
 import { RELAY_API_URL } from "./constants";
 import type {
+  RelayPermitResponse,
   RelayQuoteRequest,
   RelayQuoteResponse,
   RelayStatusResponse,
@@ -8,7 +9,7 @@ import type {
 const API_KEY = process.env.NEXT_PUBLIC_RELAY_API_KEY;
 
 function authHeaders(): Record<string, string> {
-  return API_KEY ? { Authorization: `Bearer ${API_KEY}` } : {};
+  return API_KEY ? { "x-api-key": API_KEY } : {};
 }
 
 // ── Get a quote ──
@@ -16,7 +17,7 @@ function authHeaders(): Record<string, string> {
 export async function getQuote(
   params: RelayQuoteRequest
 ): Promise<RelayQuoteResponse> {
-  const res = await fetch(`${RELAY_API_URL}/quote/v2`, {
+  const res = await fetch(`${RELAY_API_URL}/quote/v3`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -41,7 +42,7 @@ export async function postSignature(
   endpoint: string,
   signature: string,
   body: Record<string, unknown>
-): Promise<unknown> {
+): Promise<RelayPermitResponse> {
   const url = endpoint.startsWith("http")
     ? endpoint
     : `${RELAY_API_URL}${endpoint}`;

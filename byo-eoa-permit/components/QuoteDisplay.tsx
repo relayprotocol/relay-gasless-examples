@@ -44,11 +44,14 @@ export function QuoteDisplay({ quote, isLoading, error }: QuoteDisplayProps) {
         {details.currencyOut.amountUsd && (
           <Row label="Value" value={`$${details.currencyOut.amountUsd}`} />
         )}
-        {fees.relayer?.amountUsd && (
-          <Row label="Relay fee" value={`$${fees.relayer.amountUsd}`} />
+        {fees.platform.usd && (
+          <Row label="Relay fee" value={`$${-Number(fees.platform.usd)}`} />
         )}
-        {fees.gas?.amountUsd && (
-          <Row label="Gas" value={`$${fees.gas.amountUsd}`} />
+        {fees.execution.usd && (
+          <Row label="Execution fee" value={`$${-Number(fees.execution.usd)}`} />
+        )}
+        {quote.originGas?.amountUsd && (
+          <Row label="Gas" value={`$${quote.originGas.amountUsd}`} />
         )}
         {details.timeEstimate > 0 && (
           <Row label="Est. time" value={`~${details.timeEstimate}s`} />

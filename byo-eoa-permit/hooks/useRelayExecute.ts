@@ -7,7 +7,7 @@ import { postSignature, pollStatus } from "@/lib/relay";
 import type {
   RelayQuoteResponse,
   RelayStatusResponse,
-  StepItem,
+  Step,
   ProgressStep,
   ExecutionState,
 } from "@/lib/types";
@@ -21,12 +21,12 @@ const INITIAL_STATE: ExecutionState = {
 
 // ── Signing helpers ──
 
-async function signStepItem(
+async function signStep(
   walletClient: WalletClient,
-  item: StepItem
+  step: Step
 ): Promise<Hex> {
-  const signData = item.data.sign;
-  if (!signData) throw new Error("Step item has no sign data");
+  const signData = step.data.sign;
+  if (!signData) throw new Error("Step has no sign data");
 
   if (signData.signatureKind === "eip191") {
     const message = signData.message!;
@@ -55,19 +55,6 @@ async function signStepItem(
   });
 }
 
-// ── Extract requestId from various locations ──
-
-function extractRequestId(
-  item: StepItem,
-  stepRequestId?: string
-): string | undefined {
-  return (
-    (item.data.post?.body?.requestId as string) ??
-    stepRequestId ??
-    undefined
-  );
-}
-
 // ── Main hook ──
 
 export function useRelayExecute() {
@@ -94,12 +81,13 @@ export function useRelayExecute() {
       if (!walletClient) throw new Error("Wallet not connected");
 
       // Build progress steps from the quote
-      const progressSteps: ProgressStep[] = quote.steps.map((step) => ({
+      const toProgressStep = (step: Step): ProgressStep => ({
         id: step.id,
         label: step.action,
         description: step.description,
-        status: "pending" as const,
-      }));
+        status: "pending",
+      });
+      const progressSteps: ProgressStep[] = quote.steps.map(toProgressStep);
       progressSteps.push({
         id: "fill",
         label: "Waiting for Fill",
@@ -114,72 +102,72 @@ export function useRelayExecute() {
         fillStatus: null,
       });
 
-      let requestId: string | undefined;
+      const requestId = quote.requestId;
+      const steps = [...quote.steps];
 
       try {
-        for (let si = 0; si < quote.steps.length; si++) {
-          const step = quote.steps[si];
+        for (let si = 0; si < steps.length; si++) {
+          const step = steps[si];
+          if (step.status === "complete") {
+            updateStepStatus(si, "complete");
+            continue;
+          }
+          updateStepStatus(si, "active");
 
-          // Mark step active
-          setState((prev) => ({
-            ...prev,
-            steps: prev.steps.map((s, i) =>
-              i === si ? { ...s, status: "active" } : s
-            ),
-          }));
+          if (step.kind === "signature") {
+            // Sign the data
+            const signature = await signStep(walletClient, step);
 
-          for (const item of step.items) {
-            if (item.status === "complete") continue;
-
-            if (step.kind === "signature") {
-              // Sign the data
-              const signature = await signStepItem(walletClient, item);
-
-              // Post to Relay
-              if (item.data.post) {
-                await postSignature(
-                  item.data.post.endpoint,
-                  signature,
-                  item.data.post.body
-                );
+            // Post to Relay. A permit can return a transaction step for the
+            // wallet to send next (e.g. a same-chain permit swap).
+            if (step.data.post) {
+              const result = await postSignature(
+                step.data.post.endpoint,
+                signature,
+                step.data.post.body
+              );
+              if (result.steps?.length) {
+                const next = result.steps;
+                steps.splice(si + 1, 0, ...next);
+                setState((prev) => ({
+                  ...prev,
+                  steps: [
+                    ...prev.steps.slice(0, si + 1),
+                    ...next.map(toProgressStep),
+                    ...prev.steps.slice(si + 1),
+                  ],
+                }));
               }
+            }
+          } else if (step.kind === "transaction") {
+            // Switch chain if needed
+            const txChainId = step.data.chainId;
+            if (txChainId) {
+              await switchChainAsync({ chainId: txChainId });
+            }
 
-              requestId =
-                extractRequestId(item, step.requestId) ?? requestId;
-            } else if (step.kind === "transaction") {
-              // Switch chain if needed
-              const txChainId = item.data.chainId;
-              if (txChainId) {
-                await switchChainAsync({ chainId: txChainId });
+            const hash = await walletClient.sendTransaction({
+              account: walletClient.account!,
+              to: step.data.to as Hex,
+              data: (step.data.data as Hex) ?? "0x",
+              value: step.data.value ? BigInt(step.data.value) : 0n,
+              gas: step.data.gas ? BigInt(step.data.gas) : undefined,
+            });
+
+            // Wait for receipt
+            if (publicClient) {
+              const receipt = await publicClient.waitForTransactionReceipt({ hash });
+              if (receipt.status !== "success") {
+                throw new Error(`Step ${step.id} reverted`);
               }
-
-              const hash = await walletClient.sendTransaction({
-                account: walletClient.account!,
-                to: item.data.to as Hex,
-                data: (item.data.data as Hex) ?? "0x",
-                value: item.data.value ? BigInt(item.data.value) : 0n,
-              });
-
-              // Wait for receipt
-              if (publicClient) {
-                await publicClient.waitForTransactionReceipt({ hash });
-              }
-
-              requestId = step.requestId ?? requestId;
             }
           }
 
-          // Mark step complete
-          setState((prev) => ({
-            ...prev,
-            steps: prev.steps.map((s, i) =>
-              i === si ? { ...s, status: "complete" } : s
-            ),
-          }));
+          updateStepStatus(si, "complete");
         }
 
         // Poll for fill
-        const fillIdx = progressSteps.length - 1;
+        const fillIdx = steps.length;
         setState((prev) => ({
           ...prev,
           steps: prev.steps.map((s, i) =>
@@ -242,7 +230,7 @@ export function useRelayExecute() {
         });
       }
     },
-    [walletClient, publicClient, switchChainAsync]
+    [walletClient, publicClient, switchChainAsync, updateStepStatus]
   );
 
   const reset = useCallback(() => setState(INITIAL_STATE), []);

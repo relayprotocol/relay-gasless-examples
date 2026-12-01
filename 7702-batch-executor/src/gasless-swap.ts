@@ -112,7 +112,7 @@ async function main() {
     // ],
   };
 
-  const quote = await relayFetch("/quote", quoteBody);
+  const quote = await relayFetch("/quote/v3", quoteBody);
 
   const outInfo = quote.details?.currencyOut;
   if (outInfo) {
@@ -123,21 +123,17 @@ async function main() {
 
   // ── 3. Extract calls from quote steps ────────────────────────────────
 
-  // The quote returns approve + deposit as separate tx items.
+  // The quote returns approve + deposit as separate transaction steps.
   // We batch them into a single atomic Calibur execute call.
-  // The requestId lives on each step object (same value) — hoist it.
   const calls: Array<{ to: Address; value: bigint; data: Hex }> = [];
-  let requestId: string | undefined;
+  const requestId: string | undefined = quote.requestId;
   for (const step of quote.steps) {
     if (step.kind !== "transaction") continue;
-    for (const item of step.items) {
-      calls.push({
-        to: item.data.to,
-        value: BigInt(item.data.value || "0"),
-        data: item.data.data,
-      });
-    }
-    if (step.requestId) requestId = step.requestId;
+    calls.push({
+      to: step.data.to,
+      value: BigInt(step.data.value || "0"),
+      data: step.data.data,
+    });
   }
   if (calls.length === 0) throw new Error("No transaction steps in quote");
   console.log(`Batch: ${calls.length} calls`);

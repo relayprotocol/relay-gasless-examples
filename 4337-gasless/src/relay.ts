@@ -10,9 +10,7 @@ export async function relayFetch(path: string, body: object) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(path === "/execute"
-        ? { "x-api-key": RELAY_API_KEY }
-        : { Authorization: `Bearer ${RELAY_API_KEY}` }),
+      "x-api-key": RELAY_API_KEY,
     },
     body: JSON.stringify(body),
   });

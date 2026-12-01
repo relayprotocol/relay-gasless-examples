@@ -10,7 +10,7 @@
  *
  * Flow:
  *   0. Setup — derive smart account address, check deployment
- *   1. Get quote from Relay (/quote/v2)
+ *   1. Get quote from Relay (/quote/v3)
  *   2. Build UserOperation (v0.7 packed format)
  *   3. Sign UserOperation with owner key
  *   4. Submit via Relay /execute (handleOps calldata)
@@ -221,28 +221,25 @@ async function main() {
       "\n  Using mock deposit data to demonstrate UserOp building...",
     );
     quote = {
+      requestId: "dry-run-request-id",
       steps: [
         {
           kind: "transaction",
-          requestId: "dry-run-request-id",
-          items: [
-            {
-              data: {
-                to: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address,
-                value: "0",
-                data: "0x095ea7b3" as Hex, // mock approve
-                chainId: ORIGIN_CHAIN_ID,
-              },
-            },
-            {
-              data: {
-                to: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address,
-                value: "0",
-                data: "0xe8017952" as Hex, // mock deposit
-                chainId: ORIGIN_CHAIN_ID,
-              },
-            },
-          ],
+          data: {
+            to: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address,
+            value: "0",
+            data: "0x095ea7b3" as Hex, // mock approve
+            chainId: ORIGIN_CHAIN_ID,
+          },
+        },
+        {
+          kind: "transaction",
+          data: {
+            to: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address,
+            value: "0",
+            data: "0xe8017952" as Hex, // mock deposit
+            chainId: ORIGIN_CHAIN_ID,
+          },
         },
       ],
       details: {
@@ -253,7 +250,7 @@ async function main() {
       },
     };
   } else {
-    quote = await relayFetch("/quote/v2", quoteBody);
+    quote = await relayFetch("/quote/v3", quoteBody);
   }
 
   const outInfo = quote.details?.currencyOut;
@@ -263,22 +260,19 @@ async function main() {
     );
   }
 
-  // Extract ALL calls and requestId from quote steps.
-  // The quote typically returns approve + deposit as separate items —
+  // Extract ALL calls from quote steps.
+  // The quote typically returns approve + deposit as separate steps —
   // we need to batch them all into a single UserOp via executeBatch.
   const calls: Array<{ to: Address; value: bigint; data: Hex }> = [];
-  let requestId: string | undefined;
+  const requestId: string | undefined = quote.requestId;
 
   for (const step of quote.steps) {
     if (step.kind !== "transaction") continue;
-    if (step.requestId) requestId = step.requestId;
-    for (const item of step.items) {
-      calls.push({
-        to: item.data.to,
-        value: BigInt(item.data.value || "0"),
-        data: item.data.data,
-      });
-    }
+    calls.push({
+      to: step.data.to,
+      value: BigInt(step.data.value || "0"),
+      data: step.data.data,
+    });
   }
 
   if (calls.length === 0) {

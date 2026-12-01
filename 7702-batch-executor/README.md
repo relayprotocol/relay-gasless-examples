@@ -40,14 +40,14 @@ App (controls user's private key)
     │  0. Check if EOA is 7702-delegated to Calibur
     │     → getCode(eoa) — look for 0xef0100 + calibur address
     │
-    │  1. POST /quote → get deposit tx details
+    │  1. POST /quote/v3 → get deposit tx details
     │     → Pass originGasOverhead (80000) so Relay accounts for
     │       Calibur's execute() overhead during simulation
     │     → Same-chain swap: USDC → ETH on Base
     │
     │  2. Build batched call via Calibur's execute(BatchedCall):
     │     → Call 1: approve(relay_deposit_contract, amount)
-    │     → Call 2: deposit(...)  — the tx from /quote
+    │     → Call 2: deposit(...)  — the tx from /quote/v3
     │     → These execute atomically as the user's EOA
     │
     │  3. Sign EIP-7702 authorization (if not already delegated)
@@ -124,13 +124,13 @@ RELAY_API_KEY=your-key USER_PRIVATE_KEY=0x... npm run demo
 | Approach                              | Token coverage                | Infrastructure needed                      | Complexity |
 | ------------------------------------- | ----------------------------- | ------------------------------------------ | ---------- |
 | **Calibur + /execute** (this example) | Any ERC-20                    | None (just Relay API key, fee sponsorship) | Low        |
-| Permit + /quote                       | Only permit-compatible tokens | None                                       | Low        |
+| Permit + /quote/v3                    | Only permit-compatible tokens | None                                       | Low        |
 | ERC-4337 + paymaster                  | Any ERC-20                    | Bundler, paymaster, smart account          | High       |
 | ERC-4337 + Relay /execute             | Any ERC-20                    | Smart account provider                     | Medium     |
 
 ### Key technical details
 
-- **`originGasOverhead`:** Pass `80000` in the `/quote` request — tells Relay how much additional gas the Calibur `execute()` wrapper adds over the raw inner calls (EIP-712 signature verification, batch dispatch, nonce check). Lower than the 4337 example's `300000` because there's no EntryPoint or UserOp validation overhead.
+- **`originGasOverhead`:** Pass `80000` in the `/quote/v3` request — tells Relay how much additional gas the Calibur `execute()` wrapper adds over the raw inner calls (EIP-712 signature verification, batch dispatch, nonce check). Lower than the 4337 example's `300000` because there's no EntryPoint or UserOp validation overhead.
 
 ## Related examples
 
