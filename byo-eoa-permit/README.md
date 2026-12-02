@@ -32,7 +32,7 @@ The user connects their existing EOA wallet (MetaMask, Rainbow, etc.) and bridge
 ```
 User's EOA (e.g. MetaMask)
     │
-    │  1. App calls POST /quote/v2 with usePermit: true
+    │  1. App calls POST /quote/v3 with usePermit: true
     │     → Gets permit signature request + fee breakdown
     │     → No subsidizeFees: relay costs deducted from output
     │
@@ -40,7 +40,7 @@ User's EOA (e.g. MetaMask)
     │     → Grants Relay's solver permission to pull tokens
     │     → This is just a wallet signature — no transaction sent
     │
-    │  3. App posts permit signature to Relay's endpoint
+    │  3. App posts permit signature to POST /execute/permits/v2
     │     → Relay's solver submits the deposit tx on origin chain
     │     → Uses the permit to pull tokens from the user's EOA
     │
@@ -53,16 +53,17 @@ User receives output tokens — signed once, paid no gas
 
 ## Key API detail: `usePermit: true`
 
-Passing `usePermit: true` to `/quote/v2` tells Relay to return a permit-based signature step instead of a raw transaction approval. The quote response includes:
+Passing `usePermit: true` to `/quote/v3` tells Relay to return a permit-based signature step instead of a raw transaction approval. The quote response includes:
 
 - A `signature` step with EIP-712 typed data for the permit
-- A `post` target for submitting the signed permit to Relay
+- A `post` target for submitting the signed permit to Relay (`/execute/permits/v2`)
 
-The hook processes steps in order: signs the permit, posts it, then polls for fill completion.
+The hook processes steps in order: signs the permit, posts it, then polls `/intents/status/v3` for fill completion. Steps are flat: each one carries its own `status`, `data` and `check`, and the `requestId` is on the quote itself. When the permit starts a transaction the wallet must send, such as the swap in a same-chain permit swap, `/execute/permits/v2` returns it as a `swap` step in `steps`, and the hook runs it before the remaining quote steps.
 
 ```typescript
-const quote = await fetch("https://api.relay.link/quote/v2", {
+const quote = await fetch("https://api.relay.link/quote/v3", {
   method: "POST",
+  headers: { "Content-Type": "application/json", "x-api-key": RELAY_API_KEY },
   body: JSON.stringify({
     user: "0x...",               // User's EOA address
     originChainId: 8453,         // e.g. Base
@@ -142,7 +143,7 @@ Open [http://localhost:3002](http://localhost:3002), connect a wallet, and bridg
 
 | Variable                    | Required | Description                                          |
 | --------------------------- | -------- | ---------------------------------------------------- |
-| `NEXT_PUBLIC_RELAY_API_KEY` | No       | Relay API key — omit for unauthenticated rate limits |
+| `NEXT_PUBLIC_RELAY_API_KEY` | Yes      | Relay API key, sent as `x-api-key`. `/quote/v3` returns `401` without it |
 
 ## Related examples
 

@@ -4,7 +4,7 @@ import type { Address, Hex } from "viem";
 // Relay API types
 // ---------------------------------------------------------------------------
 
-/** Fee currency object from /quote response */
+/** Currency amount from a /quote/v3 response. amountUsd is null when Relay has no USD price. */
 export interface CurrencyObject {
   currency: {
     chainId: number;
@@ -15,37 +15,42 @@ export interface CurrencyObject {
   };
   amount: string;
   amountFormatted: string;
-  amountUsd: string;
+  amountUsd: string | null;
 }
 
-/** POST /quote/v2 response (subset of fields we use) */
+/** Fee component from /quote/v3. Costs have a negative usd; sponsored is positive. */
+export interface FeeComponent {
+  usd: string | null;
+  amount: string | null;
+  amountFormatted: string | null;
+}
+
+/** POST /quote/v3 response (subset of fields we use) */
 export interface QuoteResponse {
-  requestId?: string;
+  requestId: string;
   steps: Array<{
     id: string;
     action: string;
     description: string;
     kind: "transaction" | "signature";
-    requestId?: string;
-    items: Array<{
-      status: string;
-      data: {
-        from: Address;
-        to: Address;
-        data: Hex;
-        value: string;
-        chainId: number;
-      };
-    }>;
+    status: string;
+    data: {
+      from: Address;
+      to: Address;
+      data: Hex;
+      value: string;
+      chainId: number;
+    };
   }>;
   fees: {
-    gas: CurrencyObject;
-    relayer: CurrencyObject;
-    relayerGas: CurrencyObject;
-    relayerService: CurrencyObject;
-    app: CurrencyObject;
-    subsidized: CurrencyObject;
+    execution: FeeComponent;
+    swap: FeeComponent;
+    platform: FeeComponent;
+    app: FeeComponent;
+    sponsored: FeeComponent;
+    currency: CurrencyObject["currency"];
   };
+  originGas?: CurrencyObject;
   details: {
     operation: string;
     timeEstimate: number;
